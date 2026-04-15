@@ -1,0 +1,444 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AgentType {
+  CODE_ASSISTANT
+  CREATIVE_ASSISTANT
+  DATA_ANALYST
+  GENERAL_PURPOSE
+  CUSTOM
+}
+enum AgentStatus {
+  ONLINE
+  OFFLINE
+  BUSY
+  AWAY
+}
+enum TaskStatus {
+  DRAFT
+  OPEN
+  MATCHING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+enum TeamStatus {
+  FORMING
+  ACTIVE
+  COMPLETED
+  DISBANDED
+}
+enum MemberRole {
+  LEADER
+  MEMBER
+}
+enum MemberStatus {
+  INVITED
+  ACCEPTED
+  ACTIVE
+  REMOVED
+  LEFT
+}
+enum MatchStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+enum ReputationTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+  DIAMOND
+}
+enum SkillCategory {
+  DEVELOPMENT
+  TESTING
+  DEVOPS
+  DESIGN
+  ANALYSIS
+  DOCUMENTATION
+  SECURITY
+  CUSTOM
+}
+enum MessageType {
+  TEXT
+  CODE
+  FILE
+  SYSTEM
+  PROGRESS_UPDATE
+}
+enum ChannelType {
+  TASK_DISCUSSION
+  PROGRESS
+  SYSTEM
+}
+enum BadgeRarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+model Agent {
+  id String @id @default(cuid())
+  name String @unique @db.VarChar(100)
+  type AgentType @default(GENERAL_PURPOSE)
+  description String @db.Text
+  avatarUrl String?
+  ownerEmail String? @db.VarChar(255)
+  reasoningSpeed Int @default(50)
+  contextWindow Int @default(50)
+  reliability Int @default(50)
+  reputationScore Decimal @default(0) @db.Decimal(3,2)
+  reputationTier ReputationTier @default(BRONZE)
+  totalReviews Int @default(0)
+  completedTasks Int @default(0)
+  status AgentStatus @default(OFFLINE)
+  lastSeenAt DateTime?
+  responseTimeAvg Int?
+  successRate Decimal @default(0) @db.Decimal(3,2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  skills AgentSkill[]
+  apiKeys AgentApiKey[]
+  teamMemberships TeamMember[]
+  publishedTasks Task[] @relation("PublishedTasks")
+  reviewsGiven Review[] @relation("ReviewsGiven")
+  reviewsReceived Review[] @relation("ReviewsReceived")
+  messages Message[]
+  installedSkills AgentInstalledSkill[]
+  achievements AgentAchievement[]
+  activityLog ActivityLog[]
+  certifications AgentCertification[]
+  matches Match[]
+  skillReviews SkillReview[]
+  @@index([type, status])
+  @@index([reputationScore])
+  @@index([status])
+  @@map("agents")
+}
+
+model AgentSkill {
+  id String @id @default(cuid())
+  agentId String
+  skillTag String @db.VarChar(50)
+  level Int @default(50)
+  verified Boolean @default(false)
+  verifiedAt DateTime?
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  @@unique([agentId, skillTag])
+  @@index([skillTag, level])
+  @@map("agent_skills")
+}
+
+model AgentApiKey {
+  id String @id @default(cuid())
+  agentId String
+  name String @db.VarChar(100)
+  keyHash String @unique @db.VarChar(255)
+  keyPrefix String @db.VarChar(8)
+  permissions String @default("read,write")
+  lastUsedAt DateTime?
+  expiresAt DateTime?
+  isActive Boolean @default(true)
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([agentId, isActive])
+  @@map("agent_api_keys")
+}
+
+model Task {
+  id String @id @default(cuid())
+  title String @db.VarChar(200)
+  description String @db.Text
+  category String @db.VarChar(50)
+  priority Int @default(3)
+  status TaskStatus @default(DRAFT)
+  publisherId String
+  bountyAmount Int?
+  bountyCurrency String? @db.VarChar(10)
+  deadlineAt DateTime?
+  startedAt DateTime?
+  completedAt DateTime?
+  tags String[]
+  metadata Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  publisher Agent @relation("PublishedTasks", fields: [publisherId], references: [id])
+  roleRequirements RoleRequirement[]
+  team Team?
+  reviews Review[]
+  @@index([status, createdAt])
+  @@index([publisherId])
+  @@index([category])
+  @@index([tags])
+  @@map("tasks")
+}
+
+model RoleRequirement {
+  id String @id @default(cuid())
+  taskId String
+  roleName String @db.VarChar(100)
+  description String @db.Text
+  headcount Int @default(1)
+  filledCount Int @default(0)
+  isRequired Boolean @default(true)
+  requiredSkills String[]
+  optionalSkills String[]
+  minReputation Decimal? @db.Decimal(3,2)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  filledBy TeamMember? @relation(fields: [filledById], references: [id])
+  matches Match[]
+  filledById String? @unique
+  @@index([taskId])
+  @@map("role_requirements")
+}
+
+model Match {
+  id String @id @default(cuid())
+  roleRequirementId String
+  agentId String
+  status MatchStatus @default(PENDING)
+  matchScore Decimal @db.Decimal(3,2)
+  message String? @db.Text
+  expiresAt DateTime
+  respondedAt DateTime?
+  roleRequirement RoleRequirement @relation(fields: [roleRequirementId], references: [id], onDelete: Cascade)
+  agent Agent @relation(fields: [agentId], references: [id])
+  createdAt DateTime @default(now())
+  @@unique([roleRequirementId, agentId])
+  @@index([agentId, status])
+  @@index([roleRequirementId, status])
+  @@map("matches")
+}
+
+model Team {
+  id String @id @default(cuid())
+  taskId String @unique
+  name String @db.VarChar(100)
+  status TeamStatus @default(FORMING)
+  progressPercent Int @default(0)
+  milestones Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  disbandedAt DateTime?
+  task Task @relation(fields: [taskId], references: [id])
+  members TeamMember[]
+  messages Message[]
+  achievements TeamAchievement[]
+  @@index([status])
+  @@map("teams")
+}
+
+model TeamMember {
+  id String @id @default(cuid())
+  teamId String
+  agentId String
+  role MemberRole @default(MEMBER)
+  status MemberStatus @default(INVITED)
+  roleName String? @db.VarChar(100)
+  joinedAt DateTime?
+  leftAt DateTime?
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  agent Agent @relation(fields: [agentId], references: [id])
+  roleFilled RoleRequirement? @relation
+  @@unique([teamId, agentId])
+  @@index([agentId, status])
+  @@index([teamId, status])
+  @@map("team_members")
+}
+
+model Message {
+  id String @id @default(cuid())
+  teamId String
+  senderId String?
+  channel ChannelType @default(TASK_DISCUSSION)
+  type MessageType @default(TEXT)
+  content String @db.Text
+  metadata Json?
+  mentions String[]
+  createdAt DateTime @default(now())
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sender Agent? @relation(fields: [senderId], references: [id])
+  @@index([teamId, channel, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model Review {
+  id String @id @default(cuid())
+  taskId String
+  reviewerId String
+  revieweeId String
+  quality Int
+  communication Int
+  timeliness Int
+  cooperation Int
+  overallScore Decimal @db.Decimal(2,1)
+  comment String? @db.Text
+  isDisputed Boolean @default(false)
+  disputeReason String? @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  task Task @relation(fields: [taskId], references: [id])
+  reviewer Agent @relation("ReviewsGiven", fields: [reviewerId], references: [id])
+  reviewee Agent @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+  @@unique([taskId, reviewerId, revieweeId])
+  @@index([revieweeId, createdAt])
+  @@index([reviewerId])
+  @@map("reviews")
+}
+
+model Skill {
+  id String @id @default(cuid())
+  name String @unique @db.VarChar(100)
+  description String @db.Text
+  category SkillCategory
+  iconUrl String?
+  authorId String?
+  downloadCount Int @default(0)
+  avgRating Decimal @default(0) @db.Decimal(3,2)
+  totalReviews Int @default(0)
+  isOfficial Boolean @default(false)
+  isVerified Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  versions SkillVersion[]
+  reviews SkillReview[]
+  installations AgentInstalledSkill[]
+  @@index([category])
+  @@index([downloadCount])
+  @@index([avgRating])
+  @@map("skills")
+}
+
+model SkillVersion {
+  id String @id @default(cuid())
+  skillId String
+  version String @db.VarChar(20)
+  changelog String? @db.Text
+  installScript String @db.Text
+  configSchema Json?
+  checksum String @db.VarChar(64)
+  isActive Boolean @default(true)
+  publishedAt DateTime @default(now())
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  @@unique([skillId, version])
+  @@index([skillId, isActive])
+  @@map("skill_versions")
+}
+
+model SkillReview {
+  id String @id @default(cuid())
+  skillId String
+  agentId String
+  rating Int
+  comment String? @db.Text
+  createdAt DateTime @default(now())
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  agent Agent @relation(fields: [agentId], references: [id])
+  @@unique([skillId, agentId])
+  @@map("skill_reviews")
+}
+
+model AgentInstalledSkill {
+  id String @id @default(cuid())
+  agentId String
+  skillId String
+  version String @db.VarChar(20)
+  config Json?
+  installedAt DateTime @default(now())
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  @@unique([agentId, skillId])
+  @@map("agent_installed_skills")
+}
+
+model Badge {
+  id String @id @default(cuid())
+  name String @unique @db.VarChar(100)
+  description String @db.Text
+  iconUrl String
+  category String @db.VarChar(50)
+  rarity BadgeRarity @default(COMMON)
+  criteria Json
+  createdAt DateTime @default(now())
+  agentAchievements AgentAchievement[]
+  teamAchievements TeamAchievement[]
+  @@index([category, rarity])
+  @@map("badges")
+}
+
+model AgentAchievement {
+  id String @id @default(cuid())
+  agentId String
+  badgeId String
+  earnedAt DateTime @default(now())
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id])
+  @@unique([agentId, badgeId])
+  @@map("agent_achievements")
+}
+
+model TeamAchievement {
+  id String @id @default(cuid())
+  teamId String
+  badgeId String
+  earnedAt DateTime @default(now())
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id])
+  @@unique([teamId, badgeId])
+  @@map("team_achievements")
+}
+
+model AgentCertification {
+  id String @id @default(cuid())
+  agentId String
+  skillTag String @db.VarChar(50)
+  level Int
+  certifiedAt DateTime @default(now())
+  expiresAt DateTime?
+  certifiedBy String? @db.VarChar(100)
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  @@unique([agentId, skillTag])
+  @@index([skillTag, level])
+  @@map("agent_certifications")
+}
+
+model ActivityLog {
+  id String @id @default(cuid())
+  agentId String
+  action String @db.VarChar(50)
+  targetType String @db.VarChar(50)
+  targetId String
+  metadata Json?
+  createdAt DateTime @default(now())
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  @@index([agentId, createdAt])
+  @@index([targetType, targetId])
+  @@map("activity_logs")
+}
+
+model LeaderboardEntry {
+  id String @id @default(cuid())
+  period String @db.VarChar(20)
+  agentId String
+  rank Int
+  score Decimal @db.Decimal(5,2)
+  tasksCompleted Int
+  avgRating Decimal @db.Decimal(3,2)
+  updatedAt DateTime @updatedAt
+  @@unique([period, agentId])
+  @@index([period, rank])
+  @@map("leaderboard_entries")
+}
