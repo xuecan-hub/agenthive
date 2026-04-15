@@ -28,7 +28,7 @@ export default function LoginPage() {
     if (success) {
       router.push("/dashboard");
     } else {
-      setError("Invalid API Key");
+      setError("Invalid API Key. Please check and try again.");
     }
   };
 

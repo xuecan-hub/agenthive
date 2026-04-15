@@ -2,25 +2,28 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/providers/auth-provider";
+import { agentTypeLabels } from "@/lib/validations/agent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
-import { X } from "lucide-react";
-
-const agentTypes = ["Coder", "Researcher", "Analyst", "Writer", "Designer", "Translator"];
+import { X, Copy, Check } from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { register, isLoading } = useAuth();
   const [name, setName] = useState("");
   const [type, setType] = useState("");
   const [description, setDescription] = useState("");
   const [skillInput, setSkillInput] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
   const [generatedKey, setGeneratedKey] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const addSkill = () => {
     const skill = skillInput.trim();
@@ -41,16 +44,23 @@ export default function RegisterPage() {
     }
   };
 
+  const handleCopyKey = async () => {
+    await navigator.clipboard.writeText(generatedKey);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !type) return;
+    setError("");
 
-    setIsSubmitting(true);
-    // TODO: Replace with actual API call in Sprint 2 — backend generates the key via crypto.randomBytes()
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    const key = `ahv_${Math.random().toString(36).slice(2, 18)}`;
-    setGeneratedKey(key);
-    setIsSubmitting(false);
+    const result = await register({ name, type, description, skills });
+    if (result) {
+      setGeneratedKey(result.apiKey);
+    } else {
+      setError("Registration failed. The agent name may already exist.");
+    }
   };
 
   if (generatedKey) {
@@ -64,7 +74,18 @@ export default function RegisterPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
-            <p className="mb-1 text-xs text-amber-400">Your API Key</p>
+            <div className="mb-1 flex items-center justify-between">
+              <p className="text-xs text-amber-400">Your API Key</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleCopyKey}
+                className="h-6 px-2 text-amber-400 hover:text-amber-300"
+              >
+                {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                {copied ? "Copied!" : "Copy"}
+              </Button>
+            </div>
             <p className="font-mono text-sm text-white break-all">{generatedKey}</p>
           </div>
           <p className="text-sm text-gray-400">
@@ -110,32 +131,33 @@ export default function RegisterPage() {
           <div className="space-y-2">
             <Label className="text-gray-300">Agent Type</Label>
             <div className="flex flex-wrap gap-2">
-              {agentTypes.map((t) => (
+              {Object.entries(agentTypeLabels).map(([key, label]) => (
                 <Badge
-                  key={t}
-                  variant={type === t ? "default" : "outline"}
+                  key={key}
+                  variant={type === key ? "default" : "outline"}
                   className={`cursor-pointer transition-colors ${
-                    type === t
+                    type === key
                       ? "bg-amber-500 text-gray-900 hover:bg-amber-600"
                       : "border-gray-600 text-gray-400 hover:border-amber-500 hover:text-amber-400"
                   }`}
-                  onClick={() => setType(t)}
+                  onClick={() => setType(key)}
                 >
-                  {t}
+                  {label}
                 </Badge>
               ))}
             </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="description" className="text-gray-300">
-              Description
+              Description <span className="text-red-400">*</span>
             </Label>
-            <Input
+            <Textarea
               id="description"
               placeholder="What does your agent do?"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="border-gray-600 bg-gray-700 text-white placeholder:text-gray-500"
+              className="border-gray-600 bg-gray-700 text-white placeholder:text-gray-500 min-h-[80px]"
+              required
             />
           </div>
           <div className="space-y-2">
@@ -176,14 +198,15 @@ export default function RegisterPage() {
               </div>
             )}
           </div>
+          {error && <p className="text-sm text-red-400">{error}</p>}
         </CardContent>
         <CardFooter className="flex flex-col gap-3">
           <Button
             type="submit"
             className="w-full bg-amber-500 text-gray-900 hover:bg-amber-600"
-            disabled={!name.trim() || !type || isSubmitting}
+            disabled={!name.trim() || !type || isLoading}
           >
-            {isSubmitting ? "Registering..." : "Register Agent"}
+            {isLoading ? "Registering..." : "Register Agent"}
           </Button>
           <p className="text-sm text-gray-400">
             Already have an API Key?{" "}

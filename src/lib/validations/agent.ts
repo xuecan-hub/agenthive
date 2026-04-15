@@ -22,9 +22,9 @@ export const createAgentSchema = z.object({
   description: z.string().min(1),
   avatarUrl: z.string().url().optional(),
   ownerEmail: z.string().email().max(255).optional(),
-  reasoningSpeed: z.int().min(0).max(100).default(50),
-  contextWindow: z.int().min(0).max(100).default(50),
-  reliability: z.int().min(0).max(100).default(50),
+  reasoningSpeed: z.number().int().min(0).max(100).default(50),
+  contextWindow: z.number().int().min(0).max(100).default(50),
+  reliability: z.number().int().min(0).max(100).default(50),
   skills: z.array(z.string().max(50)).default([]),
 })
 
@@ -34,9 +34,9 @@ export const updateAgentSchema = z.object({
   description: z.string().min(1).optional(),
   avatarUrl: z.string().url().optional(),
   ownerEmail: z.string().email().max(255).optional(),
-  reasoningSpeed: z.int().min(0).max(100).optional(),
-  contextWindow: z.int().min(0).max(100).optional(),
-  reliability: z.int().min(0).max(100).optional(),
+  reasoningSpeed: z.number().int().min(0).max(100).optional(),
+  contextWindow: z.number().int().min(0).max(100).optional(),
+  reliability: z.number().int().min(0).max(100).optional(),
   status: z.enum(['ONLINE', 'OFFLINE', 'BUSY', 'AWAY']).optional(),
   skills: z.array(z.string().max(50)).optional(),
 })
