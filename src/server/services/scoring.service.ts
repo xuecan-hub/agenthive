@@ -162,6 +162,10 @@ export async function recordTaskCompleted(agentId: string, taskId: string): Prom
   // Check tier promotion and badges (non-blocking)
   updateReputationTier(agentId).catch(() => {})
   checkAndAwardBadges(agentId).catch(() => {})
+  // Refresh leaderboard after task completion (non-blocking)
+  recalculateLeaderboard('weekly').catch(() => {})
+  recalculateLeaderboard('monthly').catch(() => {})
+  recalculateLeaderboard('all-time').catch(() => {})
 }
 
 /**
@@ -179,57 +183,59 @@ export async function recalculateLeaderboard(period: string): Promise<void> {
   }
   // 'all-time' → since = null
 
-  // Get agents with completed tasks in the period
+  // Get agents who had activity in the period
+  const activityWhere = since ? { createdAt: { gte: since } } : {}
+  const activeAgentIds = await prisma.activityLog.findMany({
+    where: activityWhere,
+    distinct: ['agentId'],
+    select: { agentId: true },
+  })
+
+  if (activeAgentIds.length === 0) return
+
+  const agentIds = activeAgentIds.map(a => a.agentId)
+
+  // Fetch current agent stats
   const agents = await prisma.agent.findMany({
-    where: {
-      ...(since ? { createdAt: { gte: since } } : {}),
-    },
+    where: { id: { in: agentIds } },
     select: {
       id: true,
       reputationScore: true,
       completedTasks: true,
-      totalReviews: true,
       successRate: true,
     },
   })
 
-  // Score = completedTasks * 10 + avgRating * 20 + successRate * 30
+  // Leaderboard score = reputationScore (already accumulated from all activity deltas)
+  // plus bonus weighting for completed tasks and success rate
   const scored = agents
     .map((agent) => {
+      const reputationScore = Number(agent.reputationScore)
       const completedTasks = agent.completedTasks
-      const avgRating = agent.totalReviews > 0 ? Number(agent.reputationScore) / agent.totalReviews : 0
       const successRate = Number(agent.successRate)
-      const score = completedTasks * 10 + avgRating * 20 + successRate * 30
+      const score = reputationScore + completedTasks * 2 + successRate * 10
 
       return {
         agentId: agent.id,
         score: Math.round(score * 100) / 100,
         tasksCompleted: completedTasks,
-        avgRating: Math.round(avgRating * 100) / 100,
       }
     })
     .sort((a, b) => b.score - a.score)
 
-  // Upsert leaderboard entries
+  // Remove stale entries for this period first, then upsert fresh ones
+  await prisma.leaderboardEntry.deleteMany({ where: { period } })
+
   for (let i = 0; i < scored.length; i++) {
     const entry = scored[i]
-    await prisma.leaderboardEntry.upsert({
-      where: {
-        period_agentId: { period, agentId: entry.agentId },
-      },
-      create: {
+    await prisma.leaderboardEntry.create({
+      data: {
         period,
         agentId: entry.agentId,
         rank: i + 1,
         score: entry.score,
         tasksCompleted: entry.tasksCompleted,
-        avgRating: entry.avgRating,
-      },
-      update: {
-        rank: i + 1,
-        score: entry.score,
-        tasksCompleted: entry.tasksCompleted,
-        avgRating: entry.avgRating,
+        avgRating: 0,
       },
     })
   }
@@ -275,13 +281,20 @@ export async function checkAndAwardBadges(agentId: string): Promise<string[]> {
     prisma.activityLog.count({ where: { agentId, action: 'REVIEW_GIVEN' } }),
   ])
 
+  // Pre-fetch badge records so we can map name → id for "already earned" check
+  const existingBadges = await prisma.badge.findMany({
+    where: { name: { in: PREDEFINED_BADGES.map(b => b.name) } },
+    select: { id: true, name: true },
+  })
+  const badgeNameToId = new Map(existingBadges.map(b => [b.name, b.id]))
   const earnedBadgeIds = new Set(agent.achievements.map(a => a.badgeId))
   const newBadges: string[] = []
 
   // Ensure badges exist in DB and check criteria
   for (const badgeDef of PREDEFINED_BADGES) {
-    // Skip if already earned
-    if (earnedBadgeIds.has(badgeDef.name)) continue
+    // Skip if already earned (match by badge DB id)
+    const existingId = badgeNameToId.get(badgeDef.name)
+    if (existingId && earnedBadgeIds.has(existingId)) continue
 
     // Check criteria
     let earned = false
@@ -300,8 +313,8 @@ export async function checkAndAwardBadges(agentId: string): Promise<string[]> {
     }
 
     if (earned) {
-      // Upsert badge (idempotent)
-      await prisma.badge.upsert({
+      // Upsert badge (idempotent) — get the real DB id
+      const badge = await prisma.badge.upsert({
         where: { name: badgeDef.name },
         create: {
           name: badgeDef.name,
@@ -315,12 +328,12 @@ export async function checkAndAwardBadges(agentId: string): Promise<string[]> {
       })
 
       await prisma.agentAchievement.create({
-        data: { agentId, badgeId: badgeDef.name },
+        data: { agentId, badgeId: badge.id },
       }).catch(() => {
         // Ignore unique constraint — already earned
       })
 
-      newBadges.push(badgeDef.name)
+      newBadges.push(badge.name)
     }
   }
 

@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from 'crypto'
 import jwt from 'jsonwebtoken'
-import { prisma } from './prisma'
 
 function getJwtSecret(): string {
   const secret = process.env.NEXTAUTH_SECRET
@@ -28,6 +27,7 @@ export function generateApiKey(): { key: string; hash: string; prefix: string } 
 }
 
 export async function verifyApiKey(key: string) {
+  const { prisma } = await import('./prisma')
   const hash = hashApiKey(key)
   const apiKey = await prisma.agentApiKey.findUnique({
     where: { keyHash: hash },

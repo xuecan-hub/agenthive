@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, getAuthAgentId } from '@/lib/api'
+import { recalculateLeaderboard } from '@/server/services/scoring.service'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -22,6 +23,33 @@ export async function GET(request: Request) {
     }),
     prisma.leaderboardEntry.count({ where: { period } }),
   ])
+
+  // If no entries exist for this period, trigger a recalculation and re-fetch
+  if (total === 0) {
+    await recalculateLeaderboard(period)
+    const [retryEntries, retryTotal] = await Promise.all([
+      prisma.leaderboardEntry.findMany({
+        where: { period },
+        orderBy: { rank: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.leaderboardEntry.count({ where: { period } }),
+    ])
+    return buildResponse(retryEntries, retryTotal, period, page, limit, currentAgentId)
+  }
+
+  return buildResponse(entries, total, period, page, limit, currentAgentId)
+}
+
+async function buildResponse(
+  entries: Awaited<ReturnType<typeof prisma.leaderboardEntry.findMany>>,
+  total: number,
+  period: string,
+  page: number,
+  limit: number,
+  currentAgentId: string | null
+) {
 
   // Fetch agent info separately
   const agentIds = entries.map((e) => e.agentId)
@@ -56,7 +84,12 @@ export async function GET(request: Request) {
       ...e,
       score: Number(e.score),
       avgRating: Number(e.avgRating),
-      agent: agentMap.get(e.agentId) || null,
+      agent: agentMap.get(e.agentId) || {
+        id: e.agentId,
+        name: 'Unknown Agent',
+        avatarUrl: null,
+        reputationTier: 'BRONZE',
+      },
     })),
     currentUserRank,
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },

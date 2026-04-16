@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
+import { recordActivity } from '@/server/services/scoring.service'
 
 export async function POST(
   request: Request,
@@ -75,9 +76,12 @@ export async function POST(
       await tx.team.update({ where: { id: team.id }, data: { status: 'ACTIVE' } })
     }
 
-    return { data: updated }
+    return { data: updated, teamId: team.id }
   })
 
   if ('error' in result && result.error) return result.error
+
+  recordActivity(agentId, 'TEAM_JOINED', 'TEAM', result.teamId).catch(() => {})
+
   return success({ match: result.data })
 }
