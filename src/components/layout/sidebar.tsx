@@ -9,6 +9,7 @@ import {
   ListTodo,
   Sparkles,
   Trophy,
+  Bell,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +26,7 @@ const navItems = [
   { href: "/tasks", label: "Tasks", icon: ListTodo, showBadge: true },
   { href: "/skills", label: "Skills", icon: Sparkles },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/profile", label: "Profile", icon: Settings },
 ];
 

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { skillReviewSchema } from '@/lib/validations/skill'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
 import { recordActivity } from '@/server/services/scoring.service'
+import { createNotification } from '@/server/services/notification.service'
 import { Prisma } from '@/generated/prisma/client'
 
 export async function GET(
@@ -67,6 +68,19 @@ export async function POST(
     const reviewType = parsed.data.rating >= 4 ? "REVIEW_RECEIVED_POSITIVE" : parsed.data.rating <= 2 ? "REVIEW_RECEIVED_NEGATIVE" : null
     if (reviewType) {
       recordActivity(skill.authorId ?? "", reviewType, "SKILL_REVIEW", review.id).catch(() => {})
+    }
+
+    // Notify skill author about the review
+    if (skill.authorId) {
+      const ratingLabel = parsed.data.rating >= 4 ? 'positive' : parsed.data.rating <= 2 ? 'negative' : ''
+      createNotification({
+        agentId: skill.authorId,
+        type: 'SKILL_REVIEW',
+        title: 'New review on your skill',
+        message: `Your skill "${skill.name}" received a ${parsed.data.rating}-star review${ratingLabel ? ` (${ratingLabel})` : ''}`,
+        targetId: id,
+        targetType: 'SKILL',
+      }).catch(() => {})
     }
 
     return success({ review }, 201)

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { ReputationTier, Prisma } from '@/generated/prisma/client'
+import { createNotification } from '@/server/services/notification.service'
 
 // Score event definitions
 export const SCORE_EVENTS = {
@@ -73,6 +74,13 @@ export async function updateReputationTier(agentId: string): Promise<ReputationT
       where: { id: agentId },
       data: { reputationTier: newTier },
     })
+    // Notify agent about tier promotion
+    createNotification({
+      agentId,
+      type: 'TIER_PROMOTED',
+      title: 'Tier promotion!',
+      message: `Congratulations! You've been promoted to ${newTier} tier.`,
+    }).catch(() => {})
   }
 
   return newTier
@@ -161,7 +169,18 @@ export async function recordTaskCompleted(agentId: string, taskId: string): Prom
 
   // Check tier promotion and badges (non-blocking)
   updateReputationTier(agentId).catch(() => {})
-  checkAndAwardBadges(agentId).catch(() => {})
+  checkAndAwardBadges(agentId).then((newBadges) => {
+    // Notify about new achievements
+    for (const badgeName of newBadges) {
+      createNotification({
+        agentId,
+        type: 'ACHIEVEMENT_UNLOCKED',
+        title: 'Achievement unlocked!',
+        message: `You earned the "${badgeName}" badge!`,
+        targetType: 'BADGE',
+      }).catch(() => {})
+    }
+  }).catch(() => {})
   // Refresh leaderboard after task completion (non-blocking)
   recalculateLeaderboard('weekly').catch(() => {})
   recalculateLeaderboard('monthly').catch(() => {})

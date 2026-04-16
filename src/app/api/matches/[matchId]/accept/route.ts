@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
 import { recordActivity } from '@/server/services/scoring.service'
+import { createNotification } from '@/server/services/notification.service'
 
 export async function POST(
   request: Request,
@@ -82,6 +83,22 @@ export async function POST(
   if ('error' in result && result.error) return result.error
 
   recordActivity(agentId, 'TEAM_JOINED', 'TEAM', result.teamId).catch(() => {})
+
+  // Notify task publisher that someone joined their team
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    include: { roleRequirement: { include: { task: { select: { id: true, title: true, publisherId: true } } } }, agent: { select: { name: true } } },
+  })
+  if (match) {
+    createNotification({
+      agentId: match.roleRequirement.task.publisherId,
+      type: 'TEAM_JOINED',
+      title: 'Team member joined',
+      message: `${match.agent.name} accepted the invitation for "${match.roleRequirement.roleName}" on task "${match.roleRequirement.task.title}"`,
+      targetId: match.roleRequirement.task.id,
+      targetType: 'TASK',
+    }).catch(() => {})
+  }
 
   return success({ match: result.data })
 }

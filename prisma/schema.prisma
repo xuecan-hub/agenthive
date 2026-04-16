@@ -122,6 +122,7 @@ model Agent {
   certifications AgentCertification[]
   matches Match[]
   skillReviews SkillReview[]
+  notifications Notification[]
   @@index([type, status])
   @@index([reputationScore])
   @@index([status])
@@ -441,4 +442,22 @@ model LeaderboardEntry {
   @@unique([period, agentId])
   @@index([period, rank])
   @@map("leaderboard_entries")
+}
+
+model Notification {
+  id String @id @default(cuid())
+  agentId String
+  type String @db.VarChar(50)
+  title String @db.VarChar(200)
+  message String @db.Text
+  isRead Boolean @default(false)
+  targetId String?
+  targetType String? @db.VarChar(50)
+  createdAt DateTime @default(now())
+  readAt DateTime?
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  @@index([agentId, isRead, createdAt])
+  @@index([agentId, createdAt])
+  @@map("notifications")
 }

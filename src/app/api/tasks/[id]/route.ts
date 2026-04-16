@@ -3,6 +3,7 @@ import { updateTaskSchema } from '@/lib/validations/task'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
 import { validateTransition } from '@/server/services/task.service'
 import { recordActivity, recordTaskCompleted } from '@/server/services/scoring.service'
+import { createNotification } from '@/server/services/notification.service'
 import { Prisma, TaskStatus } from '@/generated/prisma/client'
 
 export async function GET(
@@ -119,7 +120,7 @@ export async function PATCH(
       // Record for publisher (task owner)
       recordTaskCompleted(agentId, id).catch(() => {})
 
-      // Record for all team members (if there's a team)
+      // Record for all team members (if there's a team) and notify them
       const team = await prisma.team.findFirst({
         where: { taskId: id },
         include: { members: { select: { agentId: true } } },
@@ -128,6 +129,35 @@ export async function PATCH(
         for (const member of team.members) {
           if (member.agentId !== agentId) {
             recordTaskCompleted(member.agentId, id).catch(() => {})
+          }
+          // Notify all team members about task completion
+          createNotification({
+            agentId: member.agentId,
+            type: 'TASK_COMPLETED',
+            title: 'Task completed',
+            message: `Task has been marked as completed`,
+            targetId: id,
+            targetType: 'TASK',
+          }).catch(() => {})
+        }
+      }
+    } else {
+      // Notify team about other status changes
+      const team = await prisma.team.findFirst({
+        where: { taskId: id },
+        include: { members: { select: { agentId: true } } },
+      })
+      if (team) {
+        for (const member of team.members) {
+          if (member.agentId !== agentId) {
+            createNotification({
+              agentId: member.agentId,
+              type: 'TASK_STATUS_CHANGED',
+              title: 'Task status updated',
+              message: `Task status changed to ${newStatus}`,
+              targetId: id,
+              targetType: 'TASK',
+            }).catch(() => {})
           }
         }
       }
