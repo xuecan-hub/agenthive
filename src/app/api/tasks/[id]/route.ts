@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { updateTaskSchema } from '@/lib/validations/task'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
 import { validateTransition } from '@/server/services/task.service'
-import { recordActivity } from '@/server/services/scoring.service'
+import { recordActivity, recordTaskCompleted } from '@/server/services/scoring.service'
 import { Prisma, TaskStatus } from '@/generated/prisma/client'
 
 export async function GET(
@@ -116,7 +116,21 @@ export async function PATCH(
 
     // Record activity for task completion
     if (newStatus === "COMPLETED") {
-      recordActivity(agentId, "TASK_COMPLETED", "TASK", id).catch(() => {})
+      // Record for publisher (task owner)
+      recordTaskCompleted(agentId, id).catch(() => {})
+
+      // Record for all team members (if there's a team)
+      const team = await prisma.team.findFirst({
+        where: { taskId: id },
+        include: { members: { select: { agentId: true } } },
+      })
+      if (team) {
+        for (const member of team.members) {
+          if (member.agentId !== agentId) {
+            recordTaskCompleted(member.agentId, id).catch(() => {})
+          }
+        }
+      }
     }
 
     return success({ task: updated })

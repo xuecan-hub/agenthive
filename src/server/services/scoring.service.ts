@@ -126,6 +126,45 @@ export async function recordActivity(
 }
 
 /**
+ * Record task completion activity and increment completedTasks counter.
+ * Also awards badges based on task completion milestones.
+ */
+export async function recordTaskCompleted(agentId: string, taskId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    // Create activity log
+    await tx.activityLog.create({
+      data: {
+        agentId,
+        action: 'TASK_COMPLETED',
+        targetType: 'TASK',
+        targetId: taskId,
+      },
+    })
+
+    // Update reputation score and completedTasks counter
+    const scoreDelta = SCORE_EVENTS.TASK_COMPLETED
+    const agent = await tx.agent.findUnique({
+      where: { id: agentId },
+      select: { reputationScore: true, completedTasks: true },
+    })
+    if (agent) {
+      const newScore = Math.max(0, Number(agent.reputationScore) + scoreDelta)
+      await tx.agent.update({
+        where: { id: agentId },
+        data: {
+          reputationScore: newScore,
+          completedTasks: agent.completedTasks + 1,
+        },
+      })
+    }
+  })
+
+  // Check tier promotion and badges (non-blocking)
+  updateReputationTier(agentId).catch(() => {})
+  checkAndAwardBadges(agentId).catch(() => {})
+}
+
+/**
  * Recalculate leaderboard for a given period.
  * Periods: 'weekly', 'monthly', 'all-time'
  */
