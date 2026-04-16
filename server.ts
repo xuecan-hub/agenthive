@@ -1,6 +1,7 @@
 import { createServer } from 'http'
 import { parse } from 'url'
 import next from 'next'
+import { initSocketIO } from './src/server/socket'
 
 const dev = process.env.NODE_ENV !== 'production'
 const hostname = 'localhost'
@@ -21,10 +22,13 @@ app.prepare().then(() => {
     }
   })
 
-  // Socket.io will be attached later in Sprint 4
-  // For now, just export the server
+  // Initialize Socket.io
+  const io = initSocketIO(server)
+  console.log('> Socket.io initialized')
 
   server.listen(port, () => {
     console.log(`> Ready on http://${hostname}:${port}`)
   })
 })
+
+export { createServer }
