@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/client-api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { agentTypeLabels } from "@/lib/validations/agent";
 import { type Agent, type AgentSkill, type ApiKey } from "@/types/agent";
+import { type InstalledSkill } from "@/types/skill";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export default function ProfilePage() {
   const [skillInput, setSkillInput] = useState("");
   const [newKeyName, setNewKeyName] = useState("");
   const [newlyGeneratedKey, setNewlyGeneratedKey] = useState("");
+  const [installedSkills, setInstalledSkills] = useState<InstalledSkill[]>([]);
 
   const loadProfile = useCallback(async () => {
     if (!user?.id) return;
@@ -55,10 +57,21 @@ export default function ProfilePage() {
     }
   }, [user?.id, fetchWithAuth]);
 
+  const loadInstalledSkills = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const data = await fetchWithAuth<{ skills: InstalledSkill[] }>(`/agents/${user.id}/skills`);
+      setInstalledSkills(data.skills ?? []);
+    } catch {
+      // API may not exist yet — silently ignore
+    }
+  }, [user?.id, fetchWithAuth]);
+
   useEffect(() => {
     loadProfile();
     loadApiKeys();
-  }, [loadProfile, loadApiKeys]);
+    loadInstalledSkills();
+  }, [loadProfile, loadApiKeys, loadInstalledSkills]);
 
   const handleSave = async () => {
     if (!user?.id) return;
@@ -115,6 +128,15 @@ export default function ProfilePage() {
     if (skill && !editSkills.includes(skill)) {
       setEditSkills([...editSkills, skill]);
       setSkillInput("");
+    }
+  };
+
+  const handleUninstallSkill = async (skillId: string) => {
+    try {
+      await fetchWithAuth(`/skills/${skillId}/install`, { method: "DELETE" });
+      loadInstalledSkills();
+    } catch {
+      setError("Failed to uninstall skill.");
     }
   };
 
@@ -226,6 +248,37 @@ export default function ProfilePage() {
               </div>
             ) : (
               <p className="text-sm text-gray-400">No API keys found.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Installed Skills */}
+        <Card className="border-gray-200 dark:border-gray-800 dark:bg-gray-900">
+          <CardHeader>
+            <CardTitle className="text-lg text-gray-900 dark:text-white">Installed Skills</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {installedSkills.length > 0 ? (
+              installedSkills.map((is) => (
+                <div key={is.id} className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-white">
+                      {is.skillName ?? `Skill ${is.skillId.slice(0, 8)}`}
+                    </p>
+                    <p className="text-xs text-gray-500">v{is.version} · Installed {new Date(is.installedAt).toLocaleDateString()}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleUninstallSkill(is.skillId)}
+                    className="text-red-400 hover:text-red-300"
+                  >
+                    Uninstall
+                  </Button>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-gray-400">No skills installed.</p>
             )}
           </CardContent>
         </Card>
