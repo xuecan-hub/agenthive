@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { updateTaskSchema } from '@/lib/validations/task'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
 import { validateTransition } from '@/server/services/task.service'
+import { recordActivity } from '@/server/services/scoring.service'
 import { Prisma, TaskStatus } from '@/generated/prisma/client'
 
 export async function GET(
@@ -112,6 +113,11 @@ export async function PATCH(
       data: updateData,
       select: { id: true, status: true, startedAt: true, completedAt: true },
     })
+
+    // Record activity for task completion
+    if (newStatus === "COMPLETED") {
+      recordActivity(agentId, "TASK_COMPLETED", "TASK", id).catch(() => {})
+    }
 
     return success({ task: updated })
   } catch {

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
+import { recordActivity } from '@/server/services/scoring.service'
 import { z } from 'zod'
 
 const installSchema = z.object({
@@ -59,6 +60,9 @@ export async function POST(
 
       return installation
     })
+
+    // Record activity for skill installation
+    recordActivity(agentId, "SKILL_INSTALLED", "SKILL", id).catch(() => {})
 
     return success({ installation: result }, 201)
   } catch {

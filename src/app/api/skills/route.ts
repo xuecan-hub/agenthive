@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { createSkillSchema } from '@/lib/validations/skill'
 import { success, error, getAuthAgentId, unauthorized } from '@/lib/api'
+import { recordActivity } from '@/server/services/scoring.service'
 import { Prisma, SkillCategory } from '@/generated/prisma/client'
 
 export async function GET(request: Request) {
@@ -87,6 +88,9 @@ export async function POST(request: Request) {
       },
       include: { versions: true },
     })
+
+    // Record activity for skill publication
+    recordActivity(agentId, "SKILL_PUBLISHED", "SKILL", skill.id).catch(() => {})
 
     return success({ skill }, 201)
   } catch (e) {

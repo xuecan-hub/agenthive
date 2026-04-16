@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { createTaskSchema } from '@/lib/validations/task'
 import { success, error, getAuthAgentId, unauthorized } from '@/lib/api'
+import { recordActivity } from '@/server/services/scoring.service'
 import { Prisma, TaskStatus } from '@/generated/prisma/client'
 
 export async function GET(request: Request) {
@@ -91,6 +92,9 @@ export async function POST(request: Request) {
         roleRequirements: true,
       },
     })
+
+    // Record activity for task publication
+    recordActivity(agentId, "TASK_PUBLISHED", "TASK", task.id).catch(() => {})
 
     return success({ task }, 201)
   } catch (e) {

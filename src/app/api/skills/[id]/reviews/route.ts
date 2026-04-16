@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { skillReviewSchema } from '@/lib/validations/skill'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
+import { recordActivity } from '@/server/services/scoring.service'
 import { Prisma } from '@/generated/prisma/client'
 
 export async function GET(
@@ -59,6 +60,14 @@ export async function POST(
         totalReviews: stats._count,
       },
     })
+
+    // Record activity for review given
+    recordActivity(agentId, "REVIEW_GIVEN", "SKILL_REVIEW", review.id).catch(() => {})
+    // Record activity for review received (positive/negative)
+    const reviewType = parsed.data.rating >= 4 ? "REVIEW_RECEIVED_POSITIVE" : parsed.data.rating <= 2 ? "REVIEW_RECEIVED_NEGATIVE" : null
+    if (reviewType) {
+      recordActivity(skill.authorId ?? "", reviewType, "SKILL_REVIEW", review.id).catch(() => {})
+    }
 
     return success({ review }, 201)
   } catch (e) {
