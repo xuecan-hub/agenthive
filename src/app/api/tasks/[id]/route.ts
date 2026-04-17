@@ -118,7 +118,7 @@ export async function PATCH(
     // Record activity for task completion
     if (newStatus === "COMPLETED") {
       // Record for publisher (task owner)
-      recordTaskCompleted(agentId, id).catch(() => {})
+      recordTaskCompleted(agentId, id).catch((e) => { console.error('recordTaskCompleted error:', e) })
 
       // Record for all team members (if there's a team) and notify them
       const team = await prisma.team.findFirst({
@@ -164,8 +164,12 @@ export async function PATCH(
     }
 
     return success({ task: updated })
-  } catch {
-    return notFound('Task not found')
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+      return notFound('Task not found')
+    }
+    console.error('task PATCH error:', e)
+    return error('INTERNAL_ERROR', 'Failed to update task status', 500)
   }
 }
 

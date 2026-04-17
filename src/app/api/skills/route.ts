@@ -97,6 +97,7 @@ export async function POST(request: Request) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       return error('CONFLICT', 'Skill name already exists', 409)
     }
+    console.error('create skill error:', e)
     return error('INTERNAL_ERROR', 'Failed to create skill', 500)
   }
 }

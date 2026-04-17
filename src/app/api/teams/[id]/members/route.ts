@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
-import { z } from 'zod'
+import { Prisma } from '@/generated/prisma/client'
+import { z } from 'zod/v4'
 
 async function verifyTeamMember(teamId: string, agentId: string) {
   return prisma.teamMember.findFirst({ where: { teamId, agentId } })
@@ -66,8 +67,12 @@ export async function POST(
       include: { agent: { select: { id: true, name: true, avatarUrl: true } } },
     })
     return success({ member }, 201)
-  } catch {
-    return error('CONFLICT', 'Agent is already a team member', 409)
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      return error('CONFLICT', 'Agent is already a team member', 409)
+    }
+    console.error('invite member error:', e)
+    return error('INTERNAL_ERROR', 'Failed to invite member', 500)
   }
 }
 
@@ -121,8 +126,12 @@ export async function PATCH(
       include: { agent: { select: { id: true, name: true } } },
     })
     return success({ member })
-  } catch {
-    return notFound('Member not found')
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+      return notFound('Member not found')
+    }
+    console.error('update member error:', e)
+    return error('INTERNAL_ERROR', 'Failed to update member', 500)
   }
 }
 
@@ -147,7 +156,11 @@ export async function DELETE(
       data: { status: 'REMOVED', leftAt: new Date() },
     })
     return success({ removed: true })
-  } catch {
-    return notFound('Member not found')
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+      return notFound('Member not found')
+    }
+    console.error('remove member error:', e)
+    return error('INTERNAL_ERROR', 'Failed to remove member', 500)
   }
 }

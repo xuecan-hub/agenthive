@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { generateApiKey } from '@/lib/auth'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 export async function GET(
   request: Request,

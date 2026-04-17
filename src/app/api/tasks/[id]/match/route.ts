@@ -18,6 +18,13 @@ export async function POST(
     return error('INVALID_STATE', 'Task must be in OPEN status to trigger matching', 422)
   }
 
+  // Validate transition BEFORE creating matches to avoid partial state
+  try {
+    validateTransition(task.status, 'MATCHING')
+  } catch {
+    return error('INVALID_TRANSITION', `Cannot transition from ${task.status} to MATCHING`, 422)
+  }
+
   const candidates = await findMatchesForTask(id, task.publisherId)
 
   if (candidates.length === 0) {
@@ -44,12 +51,6 @@ export async function POST(
     }
   }
 
-  // Update task status to MATCHING via state machine validation
-  try {
-    validateTransition(task.status, 'MATCHING')
-  } catch {
-    return error('INVALID_TRANSITION', `Cannot transition from ${task.status} to MATCHING`, 422)
-  }
   await prisma.task.update({ where: { id: id }, data: { status: 'MATCHING' } })
 
   return success({ matches: created, count: created.length })

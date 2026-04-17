@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { success, getAuthAgentId } from '@/lib/api'
+import { success } from '@/lib/api'
 import { Prisma } from '@/generated/prisma/client'
 
 export async function GET(request: Request) {

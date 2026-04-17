@@ -19,34 +19,39 @@ export async function GET(request: Request) {
   if (category) where.category = category
   if (publisherId) where.publisherId = publisherId
 
-  const [tasks, total] = await Promise.all([
-    prisma.task.findMany({
-      where,
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        category: true,
-        priority: true,
-        status: true,
-        publisherId: true,
-        bountyAmount: true,
-        bountyCurrency: true,
-        deadlineAt: true,
-        tags: true,
-        createdAt: true,
-        updatedAt: true,
-        publisher: { select: { id: true, name: true, avatarUrl: true } },
-        roleRequirements: { select: { id: true, roleName: true, headcount: true, filledCount: true, isRequired: true } },
-      },
-      orderBy: { [sort]: order },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.task.count({ where }),
-  ])
+  try {
+    const [tasks, total] = await Promise.all([
+      prisma.task.findMany({
+        where,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          category: true,
+          priority: true,
+          status: true,
+          publisherId: true,
+          bountyAmount: true,
+          bountyCurrency: true,
+          deadlineAt: true,
+          tags: true,
+          createdAt: true,
+          updatedAt: true,
+          publisher: { select: { id: true, name: true, avatarUrl: true } },
+          roleRequirements: { select: { id: true, roleName: true, headcount: true, filledCount: true, isRequired: true } },
+        },
+        orderBy: { [sort]: order },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.task.count({ where }),
+    ])
 
-  return success({ tasks, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
+    return success({ tasks, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
+  } catch (e) {
+    console.error('tasks list error:', e)
+    return error('INTERNAL_ERROR', 'Failed to fetch tasks', 500)
+  }
 }
 
 export async function POST(request: Request) {

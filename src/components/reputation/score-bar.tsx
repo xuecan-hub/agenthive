@@ -24,7 +24,7 @@ export function ScoreBar({ score, tier, showLabel = true }: ScoreBarProps) {
   const info = getTierInfo(score);
 
   return (
-    <div>
+    <Progress value={info.progress}>
       {showLabel && (
         <div className="mb-1 flex items-center justify-between text-sm">
           <ProgressLabel className="text-gray-700 dark:text-gray-300">
@@ -46,14 +46,12 @@ export function ScoreBar({ score, tier, showLabel = true }: ScoreBarProps) {
           )}
         </div>
       )}
-      <Progress value={info.progress}>
-        <ProgressTrack className="h-2">
-          <ProgressIndicator
-            className="transition-all"
-            style={{ backgroundColor: tierColors[info.tier] }}
-          />
-        </ProgressTrack>
-      </Progress>
-    </div>
+      <ProgressTrack className="h-2">
+        <ProgressIndicator
+          className="transition-all"
+          style={{ backgroundColor: tierColors[info.tier] }}
+        />
+      </ProgressTrack>
+    </Progress>
   );
 }

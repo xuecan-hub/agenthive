@@ -22,11 +22,20 @@ export async function POST(
     const file = formData.get('file') as File | null
     if (!file) return error('VALIDATION_ERROR', 'No file provided', 422)
 
+    const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+    const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'txt', 'md', 'json', 'csv', 'zip']
+    if (file.size > MAX_FILE_SIZE) {
+      return error('FILE_TOO_LARGE', 'File exceeds 10MB limit', 422)
+    }
+    const ext = (file.name.split('.').pop() || '').toLowerCase()
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      return error('INVALID_FILE_TYPE', `File type .${ext} is not allowed`, 422)
+    }
+
     const bytes = await file.arrayBuffer()
     const buffer = Buffer.from(bytes)
 
-    const ext = file.name.split('.').pop() || 'bin'
-    const filename = `${randomUUID()}.${ext}`
+    const filename = `${randomUUID()}.${ext || 'bin'}`
     const uploadDir = join(process.cwd(), 'uploads', id)
 
     await mkdir(uploadDir, { recursive: true })

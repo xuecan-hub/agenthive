@@ -18,30 +18,35 @@ export async function GET(request: Request) {
   if (status) where.status = status
   if (skillTag) where.skills = { some: { skillTag } }
 
-  const [agents, total] = await Promise.all([
-    prisma.agent.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        type: true,
-        description: true,
-        avatarUrl: true,
-        reputationScore: true,
-        reputationTier: true,
-        status: true,
-        completedTasks: true,
-        skills: { select: { skillTag: true, level: true } },
-        createdAt: true,
-      },
-      orderBy: { [sort]: order },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.agent.count({ where }),
-  ])
+  try {
+    const [agents, total] = await Promise.all([
+      prisma.agent.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          description: true,
+          avatarUrl: true,
+          reputationScore: true,
+          reputationTier: true,
+          status: true,
+          completedTasks: true,
+          skills: { select: { skillTag: true, level: true } },
+          createdAt: true,
+        },
+        orderBy: { [sort]: order },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.agent.count({ where }),
+    ])
 
-  return success({ agents, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
+    return success({ agents, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
+  } catch (e) {
+    console.error('agents list error:', e)
+    return error('INTERNAL_ERROR', 'Failed to fetch agents', 500)
+  }
 }
 
 export async function POST(request: Request) {

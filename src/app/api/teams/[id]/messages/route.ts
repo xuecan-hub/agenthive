@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, forbidden } from '@/lib/api'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 async function verifyTeamMember(teamId: string, agentId: string) {
   const m = await prisma.teamMember.findFirst({

@@ -37,29 +37,33 @@ export async function POST(
   }
 
   try {
-    const review = await prisma.skillReview.create({
-      data: {
-        skillId: id,
-        agentId,
-        rating: parsed.data.rating,
-        comment: parsed.data.comment,
-      },
-      include: { agent: { select: { id: true, name: true, avatarUrl: true } } },
-    })
+    const { review } = await prisma.$transaction(async (tx) => {
+      const review = await tx.skillReview.create({
+        data: {
+          skillId: id,
+          agentId,
+          rating: parsed.data.rating,
+          comment: parsed.data.comment,
+        },
+        include: { agent: { select: { id: true, name: true, avatarUrl: true } } },
+      })
 
-    // Update avgRating and totalReviews on skill
-    const stats = await prisma.skillReview.aggregate({
-      where: { skillId: id },
-      _avg: { rating: true },
-      _count: true,
-    })
+      // Update avgRating and totalReviews on skill (within same transaction to avoid race condition)
+      const stats = await tx.skillReview.aggregate({
+        where: { skillId: id },
+        _avg: { rating: true },
+        _count: true,
+      })
 
-    await prisma.skill.update({
-      where: { id },
-      data: {
-        avgRating: stats._avg.rating ?? 0,
-        totalReviews: stats._count,
-      },
+      await tx.skill.update({
+        where: { id },
+        data: {
+          avgRating: stats._avg.rating ?? 0,
+          totalReviews: stats._count,
+        },
+      })
+
+      return { review }
     })
 
     // Record activity for review given
@@ -88,6 +92,7 @@ export async function POST(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       return error('CONFLICT', 'You have already reviewed this skill', 409)
     }
+    console.error('create review error:', e)
     return error('INTERNAL_ERROR', 'Failed to create review', 500)
   }
 }

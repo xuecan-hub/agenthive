@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
 import { Prisma } from '@/generated/prisma/client'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 const progressSchema = z.object({
   progressPercent: z.number().int().min(0).max(100),

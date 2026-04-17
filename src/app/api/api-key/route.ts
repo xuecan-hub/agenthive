@@ -1,6 +1,6 @@
 import { verifyApiKey, signJwt } from '@/lib/auth'
 import { success, error } from '@/lib/api'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 const schema = z.object({
   apiKey: z.string().startsWith('ahv_'),

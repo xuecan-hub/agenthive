@@ -22,11 +22,7 @@ export function notFound(message = 'Resource not found') {
 }
 
 export function getAuthAgentId(request: Request): string | null {
-  // Prefer x-agent-id set by middleware (avoids re-verifying JWT)
-  const middlewareId = request.headers.get('x-agent-id')
-  if (middlewareId) return middlewareId
-
-  // Fallback: parse JWT directly (for routes where middleware didn't run)
+  // Parse JWT from Authorization header (runs in Node.js Runtime)
   const auth = request.headers.get('authorization')
   if (!auth?.startsWith('Bearer ')) return null
   const payload = verifyJwt(auth.slice(7))

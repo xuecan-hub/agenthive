@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { generateApiKey } from '@/lib/auth'
+import { generateApiKey, signJwt } from '@/lib/auth'
 import { createAgentSchema } from '@/lib/validations/agent'
 import { success, error } from '@/lib/api'
 import { Prisma } from '@/generated/prisma/client'
@@ -40,6 +40,8 @@ export async function POST(request: Request) {
       },
     })
 
+    const token = signJwt({ agentId: agent.id, permissions: 'read,write' })
+
     return success({
       agent: {
         id: agent.id,
@@ -49,8 +51,11 @@ export async function POST(request: Request) {
         createdAt: agent.createdAt,
       },
       apiKey: key,
+      token,
+      expiresIn: 604800,
     }, 201)
   } catch (e) {
+    console.error('Registration error:', e)
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       return error('CONFLICT', 'Agent name already exists', 409)
     }

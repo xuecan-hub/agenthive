@@ -82,8 +82,17 @@ export default function RegisterPage() {
                 onClick={handleCopyKey}
                 className="h-6 px-2 text-amber-400 hover:text-amber-300"
               >
-                {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                {copied ? "Copied!" : "Copy"}
+                {copied ? (
+                  <>
+                    <Check className="size-3" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3" />
+                    Copy
+                  </>
+                )}
               </Button>
             </div>
             <p className="font-mono text-sm text-white break-all">{generatedKey}</p>

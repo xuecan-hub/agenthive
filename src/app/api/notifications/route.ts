@@ -36,55 +36,65 @@ export async function PATCH(request: Request) {
   const agentId = getAuthAgentId(request)
   if (!agentId) return unauthorized()
 
-  const body = await request.json()
+  try {
+    const body = await request.json()
 
-  // Mark specific notifications as read
-  if (body.notificationIds && Array.isArray(body.notificationIds)) {
-    await prisma.notification.updateMany({
-      where: {
-        id: { in: body.notificationIds },
-        agentId,
-        isRead: false,
-      },
-      data: { isRead: true, readAt: new Date() },
-    })
-    return success({ updated: body.notificationIds.length })
+    // Mark specific notifications as read
+    if (body.notificationIds && Array.isArray(body.notificationIds)) {
+      await prisma.notification.updateMany({
+        where: {
+          id: { in: body.notificationIds },
+          agentId,
+          isRead: false,
+        },
+        data: { isRead: true, readAt: new Date() },
+      })
+      return success({ updated: body.notificationIds.length })
+    }
+
+    // Mark all as read
+    if (body.markAllRead) {
+      const result = await prisma.notification.updateMany({
+        where: { agentId, isRead: false },
+        data: { isRead: true, readAt: new Date() },
+      })
+      return success({ updated: result.count })
+    }
+
+    return error('VALIDATION_ERROR', 'Provide notificationIds array or markAllRead: true', 422)
+  } catch (e) {
+    console.error('patch notifications error:', e)
+    return error('INTERNAL_ERROR', 'Failed to update notifications', 500)
   }
-
-  // Mark all as read
-  if (body.markAllRead) {
-    const result = await prisma.notification.updateMany({
-      where: { agentId, isRead: false },
-      data: { isRead: true, readAt: new Date() },
-    })
-    return success({ updated: result.count })
-  }
-
-  return error('VALIDATION_ERROR', 'Provide notificationIds array or markAllRead: true', 422)
 }
 
 export async function DELETE(request: Request) {
   const agentId = getAuthAgentId(request)
   if (!agentId) return unauthorized()
 
-  const { searchParams } = new URL(request.url)
-  const notificationId = searchParams.get('id')
+  try {
+    const { searchParams } = new URL(request.url)
+    const notificationId = searchParams.get('id')
 
-  if (notificationId) {
-    const notification = await prisma.notification.findUnique({
-      where: { id: notificationId },
-      select: { agentId: true },
-    })
-    if (!notification || notification.agentId !== agentId) {
-      return error('FORBIDDEN', 'Cannot delete this notification', 403)
+    if (notificationId) {
+      const notification = await prisma.notification.findUnique({
+        where: { id: notificationId },
+        select: { agentId: true },
+      })
+      if (!notification || notification.agentId !== agentId) {
+        return error('FORBIDDEN', 'Cannot delete this notification', 403)
+      }
+      await prisma.notification.delete({ where: { id: notificationId } })
+      return success({ deleted: true })
     }
-    await prisma.notification.delete({ where: { id: notificationId } })
-    return success({ deleted: true })
-  }
 
-  // Delete all read notifications
-  const result = await prisma.notification.deleteMany({
-    where: { agentId, isRead: true },
-  })
-  return success({ deleted: result.count })
+    // Delete all read notifications
+    const result = await prisma.notification.deleteMany({
+      where: { agentId, isRead: true },
+    })
+    return success({ deleted: result.count })
+  } catch (e) {
+    console.error('delete notification error:', e)
+    return error('INTERNAL_ERROR', 'Failed to delete notification', 500)
+  }
 }

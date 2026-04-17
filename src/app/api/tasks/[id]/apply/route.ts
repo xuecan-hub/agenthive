@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 const applySchema = z.object({
   roleId: z.string().min(1),
@@ -46,7 +46,11 @@ export async function POST(
       },
     })
     return success({ match }, 201)
-  } catch {
-    return error('CONFLICT', 'You have already applied for this role', 409)
+  } catch (e: unknown) {
+    if (e && typeof e === 'object' && 'code' in e && (e as { code: string }).code === 'P2002') {
+      return error('CONFLICT', 'You have already applied for this role', 409)
+    }
+    console.error('apply to task error:', e)
+    return error('INTERNAL_ERROR', 'Failed to apply for role', 500)
   }
 }

@@ -12,6 +12,14 @@ export function registerTeamChatHandlers(io: Server, socket: AuthenticatedSocket
 
   socket.on('team:message', async (data: { teamId: string; content: string; channel?: string; type?: string }) => {
     try {
+      // Validate content
+      if (!data.content || typeof data.content !== 'string') {
+        return socket.emit('error', { event: 'team:message', message: 'Message content is required' })
+      }
+      if (data.content.length > 10000) {
+        return socket.emit('error', { event: 'team:message', message: 'Message content exceeds 10000 characters' })
+      }
+
       // Verify team membership
       const membership = await prisma.teamMember.findFirst({
         where: { teamId: data.teamId, agentId, status: { in: ['ACCEPTED', 'ACTIVE'] } },

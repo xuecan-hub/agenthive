@@ -242,22 +242,24 @@ export async function recalculateLeaderboard(period: string): Promise<void> {
     })
     .sort((a, b) => b.score - a.score)
 
-  // Remove stale entries for this period first, then upsert fresh ones
-  await prisma.leaderboardEntry.deleteMany({ where: { period } })
+  // Remove stale entries for this period first, then upsert fresh ones — atomic to avoid empty window
+  await prisma.$transaction(async (tx) => {
+    await tx.leaderboardEntry.deleteMany({ where: { period } })
 
-  for (let i = 0; i < scored.length; i++) {
-    const entry = scored[i]
-    await prisma.leaderboardEntry.create({
-      data: {
-        period,
-        agentId: entry.agentId,
-        rank: i + 1,
-        score: entry.score,
-        tasksCompleted: entry.tasksCompleted,
-        avgRating: 0,
-      },
-    })
-  }
+    for (let i = 0; i < scored.length; i++) {
+      const entry = scored[i]
+      await tx.leaderboardEntry.create({
+        data: {
+          period,
+          agentId: entry.agentId,
+          rank: i + 1,
+          score: entry.score,
+          tasksCompleted: entry.tasksCompleted,
+          avgRating: 0,
+        },
+      })
+    }
+  })
 }
 
 /**

@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, forbidden, notFound } from '@/lib/api'
-import { z } from 'zod'
+import { z } from 'zod/v4'
 
 const statusSchema = z.object({
   status: z.enum(['ONLINE', 'OFFLINE', 'BUSY', 'AWAY']),

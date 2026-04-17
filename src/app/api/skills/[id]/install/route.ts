@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { success, error, getAuthAgentId, unauthorized, notFound } from '@/lib/api'
 import { recordActivity } from '@/server/services/scoring.service'
-import { z } from 'zod'
+import { Prisma } from '@/generated/prisma/client'
+import { z } from 'zod/v4'
 
 const installSchema = z.object({
   version: z.string().optional(),
@@ -65,8 +66,12 @@ export async function POST(
     recordActivity(agentId, "SKILL_INSTALLED", "SKILL", id).catch(() => {})
 
     return success({ installation: result }, 201)
-  } catch {
-    return error('CONFLICT', 'Skill already installed', 409)
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      return error('CONFLICT', 'Skill already installed', 409)
+    }
+    console.error('install skill error:', e)
+    return error('INTERNAL_ERROR', 'Failed to install skill', 500)
   }
 }
 
@@ -83,7 +88,11 @@ export async function DELETE(
       where: { agentId_skillId: { agentId, skillId: id } },
     })
     return success({ uninstalled: true })
-  } catch {
-    return notFound('Installation not found')
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+      return notFound('Installation not found')
+    }
+    console.error('uninstall skill error:', e)
+    return error('INTERNAL_ERROR', 'Failed to uninstall skill', 500)
   }
 }
