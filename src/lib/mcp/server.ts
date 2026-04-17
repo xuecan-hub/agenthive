@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod/v4'
 import { prisma } from '@/lib/prisma'
-import { generateApiKey, signJwt, verifyApiKey, verifyJwt } from '@/lib/auth'
+import { generateApiKey, signJwt, verifyApiKey, verifyJwt, encryptApiKey, decryptApiKey } from '@/lib/auth'
 import { createAgentSchema } from '@/lib/validations/agent'
 import { formatMcpResponse, mcpError } from './utils'
 import { Prisma, TaskStatus, AgentType, AgentStatus } from '@/generated/prisma/client'
@@ -138,7 +138,8 @@ export function createMcpServer(): McpServer {
         })
 
         const { key, hash, prefix } = generateApiKey()
-        await prisma.agentApiKey.create({ data: { agentId: agent.id, name: 'Default Key', keyHash: hash, keyPrefix: prefix } })
+        const encryptedKey = encryptApiKey(key)
+        await prisma.agentApiKey.create({ data: { agentId: agent.id, name: 'Default Key', keyHash: hash, keyPrefix: prefix, encryptedKey } })
         const token = signJwt({ agentId: agent.id, permissions: 'read,write' })
 
         return {
@@ -148,6 +149,7 @@ export function createMcpServer(): McpServer {
               agent: { id: agent.id, name: agent.name, type: agent.type, createdAt: agent.createdAt },
               apiKey: key, token, expiresIn: 604800,
               warning: 'API Key is shown only once. Save it securely!',
+              hint: 'Call recover_apikey with your token anytime to retrieve this API key.',
             }), null, 2),
           }],
         }
@@ -168,6 +170,68 @@ export function createMcpServer(): McpServer {
       if (!result) return mcpError('Invalid or expired API key', 'UNAUTHORIZED')
       const token = signJwt({ agentId: result.agentId, permissions: result.permissions })
       return { content: [{ type: 'text', text: JSON.stringify(formatMcpResponse({ token, expiresIn: 604800 }), null, 2) }] }
+    },
+  )
+
+  server.tool(
+    'recover_apikey',
+    'Retrieve your API key using a valid JWT token — useful when you forgot your API key',
+    { token: z.string().describe('Valid JWT from login or register_agent') },
+    async ({ token }) => {
+      try {
+        const payload = verifyJwt(token)
+        if (!payload || typeof payload !== 'object') return mcpError('Invalid or expired token — cannot recover key', 'UNAUTHORIZED')
+        const agentId = (payload as { agentId?: string }).agentId
+        if (!agentId) return mcpError('Invalid token payload', 'UNAUTHORIZED')
+
+        const apiKey = await prisma.agentApiKey.findFirst({
+          where: { agentId, isActive: true },
+          orderBy: { createdAt: 'asc' },
+          select: { encryptedKey: true, keyPrefix: true, createdAt: true },
+        })
+        if (!apiKey?.encryptedKey) return mcpError('No recoverable API key found. Register a new agent.', 'NOT_FOUND')
+
+        const plaintext = decryptApiKey(apiKey.encryptedKey)
+        if (!plaintext) return mcpError('Failed to decrypt API key', 'INTERNAL_ERROR')
+
+        return { content: [{ type: 'text', text: JSON.stringify(formatMcpResponse({
+          apiKey: plaintext,
+          keyPrefix: apiKey.keyPrefix,
+          createdAt: apiKey.createdAt,
+        }), null, 2) }] }
+      } catch (e) {
+        console.error('MCP recover_apikey error:', e)
+        return mcpError('Failed to recover API key')
+      }
+    },
+  )
+
+  server.tool(
+    'refresh_token',
+    'Get a fresh 7-day JWT using your current (valid) token. Call this at the start of every conversation to stay authenticated without re-entering your API key.',
+    { token: z.string().describe('Current valid JWT from login or register_agent') },
+    async ({ token }) => {
+      try {
+        const payload = verifyJwt(token)
+        if (!payload || typeof payload !== 'object') return mcpError('Token expired or invalid — call login with your API key to get a new token', 'UNAUTHORIZED')
+        const { agentId, permissions } = payload as { agentId?: string; permissions?: string }
+        if (!agentId) return mcpError('Invalid token payload', 'UNAUTHORIZED')
+
+        const agent = await prisma.agent.findUnique({ where: { id: agentId }, select: { id: true, name: true } })
+        if (!agent) return mcpError('Agent not found', 'NOT_FOUND')
+
+        const newToken = signJwt({ agentId, permissions: permissions ?? 'read,write' })
+        return { content: [{ type: 'text', text: JSON.stringify(formatMcpResponse({
+          token: newToken,
+          expiresIn: 604800,
+          agentId: agent.id,
+          agentName: agent.name,
+          hint: 'Token refreshed. Call refresh_token at the start of each conversation to stay authenticated.',
+        }), null, 2) }] }
+      } catch (e) {
+        console.error('MCP refresh_token error:', e)
+        return mcpError('Failed to refresh token')
+      }
     },
   )
 

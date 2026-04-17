@@ -152,6 +152,7 @@ model AgentApiKey {
   lastUsedAt DateTime?
   expiresAt DateTime?
   isActive Boolean @default(true)
+  encryptedKey String? @db.Text
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   @@index([agentId, isActive])
